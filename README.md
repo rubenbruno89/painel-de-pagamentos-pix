@@ -1,1 +1,0 @@
-# painel-de-pagamentos-pix
