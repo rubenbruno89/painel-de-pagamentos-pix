@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel de Pagamentos Pix</title>
+<meta name="claude:search" content="Painel para importar uma planilha de colaboradores, gerar QR Codes Pix em massa e controlar pagamentos pendentes e pagos. Inclui modelo Excel, indicadores, histórico e relatórios.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--tx:#161a2e;--mut:#646b85;--ln:#e4e6f0;--ac:#5146e5;--ok:#12915a;--wa:#c46a00;--sh:0 6px 24px #1b1f4a12;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1020;--card:#181b30;--tx:#eceefa;--mut:#9ea4c2;--ln:#2a2e4a;--ac:#968eff;--ok:#43cf90;--wa:#f2a945;--sh:0 6px 24px #0006;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1020;--card:#181b30;--tx:#eceefa;--mut:#9ea4c2;--ln:#2a2e4a;--ac:#968eff;--ok:#43cf90;--wa:#f2a945;--sh:0 6px 24px #0006;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:16px}p,small{color:var(--mut)}
+header{background:linear-gradient(120deg,#4338ca,#7c3aed 60%,#0e9f8e);color:#fff;border-radius:22px;padding:28px 24px;box-shadow:var(--sh)}
+header h1{margin:0;font-size:1.8rem;letter-spacing:-.02em}header p{color:#fff;margin:6px 0 0;max-width:620px}header .bar{margin:18px 0 0}
+header button,header input,header .btn{background:#ffffff26;border-color:#ffffff55;color:#fff}header input::placeholder{color:#ffffffcc}header .pri{background:#fff;color:#3b2fb8}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}
+button,input,select,.btn{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:9px 14px}
+button,.btn{cursor:pointer;transition:transform .15s,filter .15s}button:hover,.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}#q{flex:1;min-width:220px}#wipe{color:#d64550}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:16px}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:16px;box-shadow:var(--sh);overflow-wrap:anywhere}
+.box b.n{display:block;font-size:1.45rem;letter-spacing:-.02em}
+#dash .box{border-left:5px solid var(--ac)}#dash .box:nth-child(2),#dash .box:nth-child(6){border-left-color:var(--wa)}#dash .box:nth-child(3),#dash .box:nth-child(5){border-left-color:var(--ok)}
+.top{display:flex;gap:10px;align-items:center}.av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#4f46e5,#0e9f8e);color:#fff;font-weight:700}
+.tag{display:inline-block;border-radius:99px;padding:3px 10px;font-size:.8rem;font-weight:600;color:var(--wa);border:1px solid}.p .tag{color:var(--ok)}
+.qr{display:block;width:180px;max-width:100%;margin:14px auto;background:#fff;border:1px solid var(--ln);border-radius:14px;padding:4px;cursor:zoom-in}
+.it{text-align:center}.it .top,.it small{text-align:left}.it .bar{justify-content:center;margin:12px 0 0}.it .pri{width:100%}
+dialog{border:0;border-radius:20px;background:#fff;color:#14231f;text-align:center;max-width:92vw}dialog::backdrop{background:#0b0d1ecc}dialog img{width:360px;max-width:100%}
+#msg{white-space:pre-line;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>💸 Painel de Pagamentos Pix</h1>
+<p>Importe a planilha, pague pelo app do seu banco lendo cada QR Code e marque como pago. A confirmação aqui é <b>manual</b>: o painel não consulta o banco.</p>
+<div class="bar">
+<button id="model">Baixar modelo Excel</button>
+<label class="btn pri">Importar planilha<input id="file" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+<input id="city" placeholder="Cidade (para o Pix)" maxlength="15">
+</div>
+</header>
+<div id="msg" role="status"></div>
+<div class="grid" id="dash"></div>
+<div class="bar">
+<input id="q" placeholder="Buscar nome, CPF ou descrição">
+<select id="st"><option value="">Todos</option><option value="pend">Pendentes</option><option value="pago">Pagos</option></select>
+<label><input type="checkbox" id="hide"> Ocultar pagos</label>
+<button id="zip">QR Codes (ZIP)</button>
+<button id="rep">Relatório Excel</button>
+<button id="wipe">Apagar tudo</button>
+</div>
+<div class="grid cards" id="list"></div>
+<details class="box" style="margin-top:16px"><summary>Histórico de operações</summary><div id="log"></div></details>
+<p><small>Os dados ficam salvos somente neste navegador. Evite computadores compartilhados e sempre confira o nome do recebedor no banco antes de confirmar.</small></p>
+</main>
+<dialog id="dlg"><h3 id="dt"></h3><img id="di" alt="QR Code Pix"><br><button id="copy" style="color:#14231f;background:#eee">Copiar Pix copia e cola</button> <button id="close" style="color:#14231f;background:#eee">Fechar</button></dialog>
+<script>
+const $=id=>document.getElementById(id),KEY='painelPix';
+let S={items:[],log:[],city:''};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('Não foi possível salvar neste navegador. Exporte o relatório antes de sair.')}};
+const say=t=>$('msg').textContent=t;
+const log=t=>S.log.unshift(new Date().toLocaleString('pt-BR')+' — '+t);
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const dig=s=>String(s).replace(/\D/g,'');
+const mask=c=>'***.'+c.slice(3,6)+'.'+c.slice(6,9)+'-**';
+
+function cpfOk(c){
+ if(!/^\d{11}$/.test(c)||/^(\d)\1+$/.test(c))return false;
+ return [9,10].every(n=>{let s=0;for(let i=0;i<n;i++)s+=c[i]*(n+1-i);return (s*10%11)%10==c[n]});
+}
+function cnpjOk(c){
+ if(!/^\d{14}$/.test(c)||/^(\d)\1+$/.test(c))return false;
+ return [12,13].every(n=>{let s=0,w=n-7;for(let i=0;i<n;i++){s+=c[i]*w;w=w==2?9:w-1}return (s%11<2?0:11-s%11)==c[n]});
+}
+function pixKey(raw){
+ const k=String(raw).trim(),d=dig(k);
+ if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(k))return k.length<=77&&k.toLowerCase();
+ if(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(k))return k.toLowerCase();
+ if(k.startsWith('+'))return /^55\d{10,11}$/.test(d)&&'+'+d;
+ if(!/^[\d.\-\/() ]+$/.test(k))return false;
+ if(cpfOk(d)&&!k.includes('('))return d;
+ if(cnpjOk(d))return d;
+ return /^[1-9]{2}9\d{8}$/.test(d)&&'+55'+d;
+}
+function money(v){
+ if(typeof v=='number')return Math.round(v*100)/100;
+ let s=String(v).replace(/[R$\s]/g,'');
+ if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+ return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):NaN;
+}
+const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;
+const clean=(s,n)=>norm(s).replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,n);
+function payload(p){
+ const p26=f('00','br.gov.bcb.pix')+f('01',p.chave);
+ let s=f('00','01')+f('26',p26)+f('52','0000')+f('53','986')+f('54',p.valor.toFixed(2))+f('58','BR')+f('59',clean(p.nome,25)||'RECEBEDOR')+f('60',clean(S.city,15)||'BRASIL')+f('62',f('05','***'))+'6304';
+ let c=0xFFFF;
+ for(const ch of s){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xFFFF}
+ return s+c.toString(16).toUpperCase().padStart(4,'0');
+}
+function qr(p){const q=qrcode(0,'M');q.addData(payload(p));q.make();
+ const n=q.getModuleCount(),c=document.createElement('canvas'),x=c.getContext('2d');c.width=c.height=(n+8)*8;
+ x.fillStyle='#fff';x.fillRect(0,0,c.width,c.width);x.fillStyle='#000';
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))x.fillRect((j+4)*8,(i+4)*8,8,8);
+ return c.toDataURL('image/png')}
+
+async function dl(filename,data){
+ try{
+  if(window.claude&&window.claude.use){
+   const d=await window.claude.use('downloads');
+   if(!d)return say('Download indisponível nesta visualização.');
+   await d.save({filename,data});
+  }else{
+   const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();
+  }
+ }catch(e){say('O arquivo não foi baixado (cancelado ou bloqueado).')}
+}
+function xlsx(rows,name){
+ const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);
+ ws['!cols']=rows[0].map(()=>({wch:24}));
+ XLSX.utils.book_append_sheet(wb,ws,'Pagamentos');
+ dl(name,new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]));
+}
+$('model').onclick=()=>xlsx([['Nome completo','CPF','Chave PIX','Valor','Descrição'],['Maria Exemplo (apague esta linha)','529.982.247-25','maria@exemplo.com','1500,00','Salário 12/2026']],'modelo_pagamentos_pix.xlsx');
+
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const buf=await file.arrayBuffer();let wb;
+  if(/\.csv$/i.test(file.name)){
+   let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(x){t=new TextDecoder('windows-1252').decode(buf)}
+   wb=XLSX.read(t,{type:'string',raw:true});
+  }else wb=XLSX.read(buf);
+  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+  const errs=[];let ok=0;
+  const sig=p=>[p.cpf,p.chave,p.valor,norm(p.desc).toLowerCase()].join('|');
+  const seen=new Set(S.items.map(sig));
+  rows.forEach((r,i)=>{
+   const o={};for(const k in r)o[norm(k).toLowerCase().trim()]=r[k];
+   const nome=String(o['nome completo']||o.nome||'').trim();
+   let cpf=dig(o.cpf||'');if(typeof o.cpf=='number')cpf=cpf.padStart(11,'0');
+   const chave=pixKey(o['chave pix']||''),valor=money(o.valor??''),desc=String(o.descricao||'').trim();
+   const bad=[];
+   if(!nome)bad.push('nome');if(!cpfOk(cpf))bad.push('CPF');if(!chave)bad.push('chave Pix');if(!(valor>0&&valor<1e9))bad.push('valor');
+   if(bad.length)return errs.push(`Linha ${i+2}: inválido(s): ${bad.join(', ')}`);
+   const p={id:Date.now()+'-'+i,nome,cpf,chave,valor,desc,pago:null};
+   if(seen.has(sig(p)))return errs.push(`Linha ${i+2}: pagamento duplicado, ignorado`);
+   seen.add(sig(p));S.items.push(p);ok++;
+  });
+  log(`Importado ${file.name}: ${ok} aceito(s), ${errs.length} recusado(s)`);save();render();
+  say([`${ok} pagamento(s) importado(s).`,...errs].join('\n'));
+ }catch(x){say('Não consegui ler o arquivo. Use o modelo em XLSX, XLS ou CSV.')}
+ e.target.value='';
+};
+
+// segundo clique confirma
+function armed(b,text){
+ if(b.dataset.arm)return true;
+ const old=b.textContent;b.dataset.arm=1;b.textContent=text;
+ setTimeout(()=>{delete b.dataset.arm;b.textContent=old},4000);return false;
+}
+function render(){
+ const all=S.items,paid=all.filter(p=>p.pago),sum=a=>a.reduce((t,p)=>t+Math.round(p.valor*100),0)/100;
+ $('dash').innerHTML=[['Colaboradores',new Set(all.map(p=>p.cpf)).size],['Pendentes',all.length-paid.length],['Realizados',paid.length],['Total da folha',brl(sum(all))],['Total pago',brl(sum(paid))],['A pagar',brl(sum(all.filter(p=>!p.pago)))]].map(([t,v])=>`<div class="box"><small>${t}</small><b class="n">${v}</b></div>`).join('');
+ const q=norm($('q').value).toLowerCase(),st=$('st').value;
+ const view=all.filter(p=>norm(p.nome+' '+p.cpf+' '+p.desc).toLowerCase().includes(q)&&(st!='pend'||!p.pago)&&(st!='pago'||p.pago)&&!($('hide').checked&&p.pago&&st!='pago'));
+ $('list').innerHTML=view.map(p=>`<article class="box it ${p.pago?'p':''}" data-id="${p.id}"><div class="top"><span class="av">${esc(p.nome[0].toUpperCase())}</span><div><b>${esc(p.nome)}</b><br><small>CPF ${mask(p.cpf)}</small></div></div><p><small>Chave: ${esc(p.chave)}<br>${esc(p.desc)}</small></p><img class="qr" data-a="zoom" src="${qr(p)}" alt="QR Code Pix"><b class="n">${brl(p.valor)}</b><span class="tag">${p.pago?'✅ Pago (manual) em '+new Date(p.pago).toLocaleString('pt-BR'):'⏳ Pendente'}</span><div class="bar"><button class="pri" data-a="pay">${p.pago?'Desfazer':'Marcar como PAGO'}</button><button data-a="copy">Copiar código</button><button data-a="png">PNG</button></div></article>`).join('')||'<p>Nenhum pagamento para mostrar.</p>';
+ $('log').innerHTML=S.log.map(l=>`<div>${esc(l)}</div>`).join('');
+}
+const copy=async p=>{try{await navigator.clipboard.writeText(payload(p));say('Código Pix de '+p.nome+' copiado.')}catch(e){prefill(payload(p))}};
+const prefill=t=>say('Copie manualmente:\n'+t);
+const fname=p=>clean(p.nome,40).replace(/ /g,'_')+'_'+p.id+'.png';
+let cur;
+$('list').onclick=async e=>{
+ const b=e.target.dataset.a;if(!b)return;
+ const p=S.items.find(x=>x.id==e.target.closest('article').dataset.id);
+ if(b=='zoom'){cur=p;$('dt').textContent=p.nome+' — '+brl(p.valor);$('di').src=qr(p);$('dlg').showModal()}
+ if(b=='copy')copy(p);
+ if(b=='png')dl(fname(p),fetchData(qr(p)));
+ if(b=='pay'&&armed(e.target,p.pago?'Confirmar desfazer':'Confirmar pagamento')){
+  p.pago=p.pago?null:new Date().toISOString();
+  log(`${p.pago?'Marcado como pago':'Voltou a pendente'}: ${p.nome}, ${brl(p.valor)}, ${p.desc}`);save();render();
+ }
+};
+// converte data: em Blob sem usar rede
+function fetchData(u){const b=atob(u.split(',')[1]);return new Blob([Uint8Array.from(b,c=>c.charCodeAt(0))],{type:u.slice(5,u.indexOf(';'))})}
+$('zip').onclick=async()=>{
+ if(!S.items.length)return say('Importe uma planilha primeiro.');
+ const z=new JSZip();
+ S.items.filter(p=>!p.pago).forEach(p=>{const u=qr(p);z.file(fname(p),u.split(',')[1],{base64:true})});
+ dl('qrcodes_pendentes.zip',await z.generateAsync({type:'blob'}));
+};
+$('rep').onclick=()=>S.items.length?xlsx([['Nome','CPF','Chave PIX','Valor','Descrição','Status','Confirmado em'],...S.items.map(p=>[p.nome,p.cpf,p.chave,p.valor,p.desc,p.pago?'Pago (manual)':'Pendente',p.pago?new Date(p.pago).toLocaleString('pt-BR'):''])],'relatorio_pix.xlsx'):say('Nada para exportar.');
+$('wipe').onclick=e=>{if(armed(e.target,'Confirmar: apagar dados e histórico')){S={items:[],log:[],city:S.city};save();render();say('Dados apagados.')}};
+$('close').onclick=()=>$('dlg').close();
+$('copy').onclick=()=>{$('dlg').close();copy(cur)};
+$('city').value=S.city;
+$('city').onchange=e=>{S.city=e.target.value;save();render()};
+['q','st','hide'].forEach(i=>$(i).oninput=render);
+render();
+</script>
+</body>
+</html>
